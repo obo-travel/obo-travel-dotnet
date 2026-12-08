@@ -8,8 +8,8 @@ namespace OneBookingOnline.OboTravel;
 /// The optional personal key is sent as the <c>X-OBO-Key</c> header. It can be set but not
 /// read back from outside this library, <see cref="ToString"/> shows only whether one is set,
 /// and no exception text contains it. A key is refused when <see cref="BaseUrl"/> is plain
-/// http to a host other than localhost, 127.0.0.1 or ::1, and when it holds a control
-/// character (such as a line break left at the end).
+/// http to a host other than localhost, 127.0.0.1 or ::1, and when it holds anything but
+/// printable ASCII characters (letters, digits, signs and spaces), such as a line break left at the end.
 /// </remarks>
 public sealed class OboTravelOptions
 {
@@ -73,14 +73,14 @@ public sealed class OboTravelOptions
             if (!IsVisibleAscii(ApiKey!))
             {
                 throw new ArgumentException(
-                    "the API key may hold only visible ASCII characters (is there a line break at its end?)",
+                    "the API key may hold only printable ASCII characters (is there a line break at its end?)",
                     nameof(ApiKey));
             }
         }
 
         if (UserAgent is not null && !IsVisibleAscii(UserAgent))
         {
-            throw new ArgumentException("the user agent may hold only visible ASCII characters", nameof(UserAgent));
+            throw new ArgumentException("the user agent may hold only printable ASCII characters", nameof(UserAgent));
         }
 
         if (Timeout <= TimeSpan.Zero || Timeout == System.Threading.Timeout.InfiniteTimeSpan ||
@@ -89,9 +89,9 @@ public sealed class OboTravelOptions
             throw new ArgumentException("the timeout must be positive and finite", nameof(Timeout));
         }
 
-        if (MaxResponseBytes <= 0)
+        if (MaxResponseBytes <= 0 || MaxResponseBytes > int.MaxValue)
         {
-            throw new ArgumentException("the response size cap must be positive", nameof(MaxResponseBytes));
+            throw new ArgumentException("the response size cap must be between 1 and 2147483647 bytes", nameof(MaxResponseBytes));
         }
 
         return uri;

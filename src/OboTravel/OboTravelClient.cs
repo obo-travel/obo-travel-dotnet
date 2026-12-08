@@ -499,6 +499,46 @@ public sealed class OboTravelClient : IDisposable
     private string? Hide(string? text) =>
         text is not null && _options.HasApiKey ? text.Replace(_options.ApiKey!, "[hidden]", StringComparison.Ordinal) : text;
 
+    /// <summary>The same JSON with the key replaced by [hidden] in every string value, should a server repeat it.</summary>
+    private JsonElement HideIn(JsonElement element)
+    {
+        // Rebuilt on every error with a key set: the raw text may escape characters of the key.
+        if (!_options.HasApiKey)
+        {
+            return element;
+        }
+
+        var node = JsonNode.Parse(element.GetRawText());
+        node = HideIn(node);
+        using var document = JsonDocument.Parse(node?.ToJsonString() ?? "{}");
+        return document.RootElement.Clone();
+    }
+
+    private JsonNode? HideIn(JsonNode? node)
+    {
+        switch (node)
+        {
+            case JsonObject obj:
+                foreach (var name in obj.Select(p => p.Key).ToList())
+                {
+                    obj[name] = HideIn(obj[name]);
+                }
+
+                return obj;
+            case JsonArray array:
+                for (var i = 0; i < array.Count; i++)
+                {
+                    array[i] = HideIn(array[i]);
+                }
+
+                return array;
+            case JsonValue value when value.TryGetValue<string>(out var text):
+                return JsonValue.Create(Hide(text));
+            default:
+                return node;
+        }
+    }
+
     private static JsonElement? ParseObject(byte[] body, int status, bool required)
     {
         if (status == 202 || body.All(b => b is (byte)' ' or (byte)'\t' or (byte)'\r' or (byte)'\n'))
@@ -552,7 +592,7 @@ public sealed class OboTravelClient : IDisposable
             Hide(StringOf(error, "message") is { Length: > 0 } m ? m : "the tool returned an error")!,
             retryable,
             Hide(StringOf(error, "suggested_action")),
-            details,
+            HideIn(details),
             correlationId,
             Seconds(details, "retry_after_seconds") ?? retryAfterHeader);
     }
@@ -563,7 +603,7 @@ public sealed class OboTravelClient : IDisposable
             ? n
             : null;
         var message = Hide(StringOf(error, "message") is { Length: > 0 } m ? m : "JSON-RPC error")!;
-        var data = error.TryGetProperty("data", out var d) && d.ValueKind == JsonValueKind.Object ? d : Wire.EmptyObject;
+        var data = HideIn(error.TryGetProperty("data", out var d) && d.ValueKind == JsonValueKind.Object ? d : Wire.EmptyObject);
         var retryAfter = Seconds(data, "retry_after_seconds") ?? retryAfterHeader;
         var code = StringOf(data, "code") is { Length: > 0 } dc ? dc : null;
         return code == ErrorCodes.RateLimited

@@ -198,6 +198,8 @@ public sealed class ProtocolTests : IDisposable
         Assert.Throws<ArgumentException>(() => new OboTravelClient(new OboTravelOptions { Timeout = TimeSpan.FromSeconds(-1) }));
         Assert.Throws<ArgumentException>(() => new OboTravelClient(new OboTravelOptions { Timeout = Timeout.InfiniteTimeSpan }));
         Assert.Throws<ArgumentException>(() => new OboTravelClient(new OboTravelOptions { MaxResponseBytes = 0 }));
+        Assert.Throws<ArgumentException>(() => new OboTravelClient(new OboTravelOptions { MaxResponseBytes = long.MaxValue }));
+        using var largest = new OboTravelClient(new OboTravelOptions { MaxResponseBytes = int.MaxValue });
         Assert.Throws<ArgumentException>(() => new OboTravelClient(new OboTravelOptions { UserAgent = "agent\n" }));
 
         var defaults = new OboTravelOptions();

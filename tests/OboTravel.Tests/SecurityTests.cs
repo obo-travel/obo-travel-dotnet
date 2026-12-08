@@ -74,7 +74,7 @@ public sealed class SecurityTests : IDisposable
     {
         var e = Assert.Throws<ArgumentException>(() => NewClient("https://example.com/mcp", apiKey: key));
         Assert.Equal(
-            "the API key may hold only visible ASCII characters (is there a line break at its end?) (Parameter 'ApiKey')",
+            "the API key may hold only printable ASCII characters (is there a line break at its end?) (Parameter 'ApiKey')",
             e.Message);
         AssertNoKey("ToString", e.ToString());
     }
@@ -141,7 +141,7 @@ public sealed class SecurityTests : IDisposable
     [Fact]
     public async Task AServerThatEchoesTheKeyDoesNotLeakIt()
     {
-        var body = $$$"""{"jsonrpc":"2.0","id":1,"result":{"structuredContent":{"error":{"code":"INVALID_INPUT","message":"bad key {{{Key}}}","suggested_action":"drop {{{Key}}}"}},"isError":true}}""";
+        var body = $$$$"""{"jsonrpc":"2.0","id":1,"result":{"structuredContent":{"error":{"code":"INVALID_INPUT","message":"bad key {{{{Key}}}}","suggested_action":"drop {{{{Key}}}}","details":{"key":"{{{{Key}}}}","list":["x {{{{Key}}}}"]}}},"isError":true}}""";
         using (var server = new CannedServer(200, body))
         using (var client = NewClient(server.Url, apiKey: Key))
         {
@@ -149,15 +149,19 @@ public sealed class SecurityTests : IDisposable
             AssertNoKeyIn(e);
             Assert.Equal("tool error INVALID_INPUT: bad key [hidden]", e.Message);
             Assert.Equal("drop [hidden]", e.SuggestedAction);
+            Assert.DoesNotContain(Key, e.Details.GetRawText());
+            Assert.Equal("[hidden]", e.Details.GetProperty("key").GetString());
+            Assert.Equal("x [hidden]", e.Details.GetProperty("list")[0].GetString());
         }
 
-        var rpc = $$$"""{"jsonrpc":"2.0","id":1,"error":{"code":-32602,"message":"bad key {{{Key}}}"}}""";
+        var rpc = $$$$"""{"jsonrpc":"2.0","id":1,"error":{"code":-32602,"message":"bad key {{{{Key}}}}","data":{"echo":"{{{{Key}}}}"}}}""";
         using (var server = new CannedServer(200, rpc))
         using (var client = NewClient(server.Url, apiKey: Key))
         {
             var e = await Fails<TransportException>(() => client.PingAsync());
             AssertNoKeyIn(e);
             Assert.Equal("RPC_ERROR: bad key [hidden]", e.Message);
+            Assert.Equal("[hidden]", e.Details.GetProperty("echo").GetString());
         }
     }
 
