@@ -36,7 +36,7 @@ Lisbon d_example_lisbon
 2027-05-21 to 2027-05-23 200 USD
 ```
 
-A separate project adds `AddOboTravel()` for dependency injection (see [Dependency injection](#dependency-injection)), and `samples/WeekendsApi` is a minimal API built on it (see [The WeekendsApi sample](#the-weekendsapi-sample)). This repository was first called `obo-travel-csharp`; a clone made under that name keeps working once its remote points at the new address: `git remote set-url origin https://github.com/obo-travel/obo-travel-dotnet`.
+A separate project adds `AddOboTravel()` for dependency injection (see [Dependency injection](#dependency-injection)), and `samples/WeekendsApi` is a minimal API built on it (see [The WeekendsApi sample](#the-weekendsapi-sample)).
 
 Both calls are catalogue tools: they answer from data the site already holds instead of running a live price search (a landmark lookup in `SearchDestinationsAsync` can still count as one live call). [The tool reference](https://onebookingonline.com/mcp) gives an overview; `ListToolsAsync()` returns every tool with its full input schema.
 
