@@ -509,34 +509,57 @@ public sealed class OboTravelClient : IDisposable
         }
 
         var node = JsonNode.Parse(element.GetRawText());
-        node = HideIn(node);
+        HideIn(node);
         using var document = JsonDocument.Parse(node?.ToJsonString() ?? "{}");
         return document.RootElement.Clone();
     }
 
-    private JsonNode? HideIn(JsonNode? node)
+    /// <summary>Replaces the key in every string value, in place; only replaced strings are assigned back.</summary>
+    private void HideIn(JsonNode? node)
     {
         switch (node)
         {
             case JsonObject obj:
                 foreach (var name in obj.Select(p => p.Key).ToList())
                 {
-                    obj[name] = HideIn(obj[name]);
+                    if (IsString(obj[name], out var text))
+                    {
+                        obj[name] = JsonValue.Create(Hide(text));
+                    }
+                    else
+                    {
+                        HideIn(obj[name]);
+                    }
                 }
 
-                return obj;
+                break;
             case JsonArray array:
                 for (var i = 0; i < array.Count; i++)
                 {
-                    array[i] = HideIn(array[i]);
+                    if (IsString(array[i], out var text))
+                    {
+                        array[i] = JsonValue.Create(Hide(text));
+                    }
+                    else
+                    {
+                        HideIn(array[i]);
+                    }
                 }
 
-                return array;
-            case JsonValue value when value.TryGetValue<string>(out var text):
-                return JsonValue.Create(Hide(text));
-            default:
-                return node;
+                break;
         }
+    }
+
+    private static bool IsString(JsonNode? node, out string text)
+    {
+        if (node is JsonValue value && value.GetValueKind() == JsonValueKind.String && value.TryGetValue<string>(out var s))
+        {
+            text = s;
+            return true;
+        }
+
+        text = "";
+        return false;
     }
 
     private static JsonElement? ParseObject(byte[] body, int status, bool required)

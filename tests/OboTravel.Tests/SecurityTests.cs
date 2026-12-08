@@ -166,6 +166,25 @@ public sealed class SecurityTests : IDisposable
     }
 
     [Fact]
+    public async Task ToolErrorDetailsOfEveryShapeSurviveWithAKeySet()
+    {
+        // An ordinary error shape: a list of objects, nested lists, numbers, booleans and null; no key repeated.
+        var body = """{"jsonrpc":"2.0","id":1,"result":{"structuredContent":{"error":{"code":"DESTINATION_AMBIGUOUS","message":"Which one?","details":{"candidates":[{"name":"Paris","destination_id":"d1","score":0.9,"exact":true},{"name":"Paris, Texas","destination_id":"d2","score":0.4,"exact":false}],"grid":[[1,2],[3]],"note":null,"count":2}}},"isError":true}}""";
+        using var server = new CannedServer(200, body);
+        using var client = NewClient(server.Url, apiKey: Key);
+        var e = await Fails<ToolException>(() => client.GetHotelDetailsAsync(new() { HotelId = "h1" }));
+        Assert.Equal("DESTINATION_AMBIGUOUS", e.Code);
+        var candidates = e.Details.GetProperty("candidates");
+        Assert.Equal(2, candidates.GetArrayLength());
+        Assert.Equal("Paris, Texas", candidates[1].GetProperty("name").GetString());
+        Assert.Equal(0.4, candidates[1].GetProperty("score").GetDouble());
+        Assert.False(candidates[1].GetProperty("exact").GetBoolean());
+        Assert.Equal(3, e.Details.GetProperty("grid")[1][0].GetInt32());
+        Assert.Equal(System.Text.Json.JsonValueKind.Null, e.Details.GetProperty("note").ValueKind);
+        Assert.Equal(2, e.Details.GetProperty("count").GetInt32());
+    }
+
+    [Fact]
     public void AHandlerThatFollowsRedirectsIsRefused()
     {
         var options = new OboTravelOptions { BaseUrl = _mock.Url };
