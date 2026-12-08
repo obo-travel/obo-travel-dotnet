@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFrameworks>net8.0</TargetFrameworks>
+    <RootNamespace>OneBookingOnline.OboTravel.Samples.WeekendsApi</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/OboTravel/OboTravel.csproj" />
+    <ProjectReference Include="../../src/OboTravel.Extensions.DependencyInjection/OboTravel.Extensions.DependencyInjection.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -163,7 +163,7 @@ public sealed class ToolsTests : IDisposable
 
         var link = await Check(
             "get_booking_link",
-            """{"offer_id":"0123456789abcdef01234567","source_context":"github-csharp"}""",
+            """{"offer_id":"0123456789abcdef01234567","source_context":"github-dotnet"}""",
             () => _client.GetBookingLinkAsync(new() { OfferId = "0123456789abcdef01234567" }));
         Assert.Equal(link.Url, link.Link!.Url);
         Assert.Equal("Double Room", link.Link.RoomName);
@@ -345,14 +345,14 @@ public sealed class ToolsTests : IDisposable
     [Fact]
     public async Task SourceContextDefaultOverrideAndOff()
     {
-        Assert.Equal("github-csharp", await SentContext(_client, new() { HotelId = "h1" }));
+        Assert.Equal("github-dotnet", await SentContext(_client, new() { HotelId = "h1" }));
         Assert.Equal("call.ctx", await SentContext(_client, new() { HotelId = "h1", SourceContext = "call.ctx" }));
         Assert.Null(await SentContext(_client, new() { HotelId = "h1", SourceContext = "" }));
         Assert.False(_mock.OnlyRequest().Arguments.ContainsKey("source_context"));
 
         _mock.Reset();
         await _client.GetBookingLinkAsync();
-        Assert.Equal("github-csharp", _mock.OnlyRequest().Arguments["source_context"]!.GetValue<string>());
+        Assert.Equal("github-dotnet", _mock.OnlyRequest().Arguments["source_context"]!.GetValue<string>());
 
         using var mine = NewClient(_mock.Url, sourceContext: "my-app");
         Assert.Equal("my-app", await SentContext(mine, new() { HotelId = "h1" }));

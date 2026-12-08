@@ -10,10 +10,10 @@ public static class OboTravelDefaults
     public const string BaseUrl = "https://onebookingonline.com/mcp";
 
     /// <summary>The User-Agent header sent unless told otherwise.</summary>
-    public const string UserAgent = "obo-travel-csharp/" + Version;
+    public const string UserAgent = "obo-travel-dotnet/" + Version;
 
     /// <summary>What <see cref="OboTravelClient.GetBookingLinkAsync"/> sends as <c>source_context</c> unless told otherwise.</summary>
-    public const string SourceContext = "github-csharp";
+    public const string SourceContext = "github-dotnet";
 
     /// <summary>The largest answer the client reads by default: 8 MB.</summary>
     public const long MaxResponseBytes = 8L * 1024 * 1024;

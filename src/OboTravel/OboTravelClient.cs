@@ -122,7 +122,7 @@ public sealed class OboTravelClient : IDisposable
         {
             ["protocolVersion"] = protocolVersion ?? OboTravelDefaults.ProtocolVersions[0],
             ["capabilities"] = new JsonObject(),
-            ["clientInfo"] = new JsonObject { ["name"] = "obo-travel-csharp", ["version"] = OboTravelDefaults.Version },
+            ["clientInfo"] = new JsonObject { ["name"] = "obo-travel-dotnet", ["version"] = OboTravelDefaults.Version },
         };
         var reply = await RpcAsync("initialize", parameters, cancellationToken).ConfigureAwait(false);
         return ReadResult<InitializeResult>(reply.Result);
@@ -254,7 +254,7 @@ public sealed class OboTravelClient : IDisposable
     /// <summary>
     /// A link to book on the website; pass it on exactly as received. When the request has no
     /// source context, the client's <see cref="OboTravelOptions.SourceContext"/> is sent
-    /// (<c>github-csharp</c> unless changed); an empty string sends none.
+    /// (<c>github-dotnet</c> unless changed); an empty string sends none.
     /// </summary>
     /// <param name="request">The arguments; null for none.</param>
     /// <param name="cancellationToken">Cancels the call.</param>

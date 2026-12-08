@@ -50,6 +50,11 @@ public sealed class HygieneTests
                      "Directory.Build.props", "src/OboTravel/OboTravel.csproj", "src/OboTravel/packages.lock.json",
                      "tests/OboTravel.Tests/packages.lock.json", "src/OboTravel/packages.net8.lock.json", "Directory.Build.targets",
                      "samples/Quickstart/Program.cs", "samples/LiveSearch/Program.cs",
+                     "src/OboTravel.Extensions.DependencyInjection/OboTravel.Extensions.DependencyInjection.csproj",
+                     "src/OboTravel.Extensions.DependencyInjection/packages.lock.json",
+                     "src/OboTravel.Extensions.DependencyInjection/packages.net8.lock.json",
+                     "samples/WeekendsApi/WeekendsApi.csproj", "samples/WeekendsApi/Program.cs", "samples/WeekendsApi/README.md",
+                     "samples/WeekendsApi/packages.lock.json", "samples/WeekendsApi/packages.net8.lock.json",
                  })
         {
             Assert.True(File.Exists(Path.Combine(Root, name)), $"missing {name}");
@@ -82,12 +87,15 @@ public sealed class HygieneTests
     }
 
     [Fact]
-    public void LibraryCodeNeverWaits()
+    public void LibraryAndSampleCodeNeverWaits()
     {
-        var code = Directory.EnumerateFiles(Path.Combine(Root, "src"), "*.cs", SearchOption.AllDirectories)
+        var code = new[] { "src", "samples/WeekendsApi" }
+            .SelectMany(d => Directory.EnumerateFiles(Path.Combine(Root, d), "*.cs", SearchOption.AllDirectories))
             .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}"))
             .ToList();
-        Assert.True(code.Count >= 5, $"only {code.Count} code files checked");
+        Assert.True(code.Count >= 8, $"only {code.Count} code files checked");
+        Assert.Contains(code, f => f.EndsWith("OboTravelServiceCollectionExtensions.cs", StringComparison.Ordinal));
+        Assert.Contains(code, f => f.EndsWith("WeekendsEndpoint.cs", StringComparison.Ordinal));
         foreach (var file in code)
         {
             var text = File.ReadAllText(file);
@@ -126,5 +134,25 @@ public sealed class HygieneTests
     {
         var first = File.ReadLines(Path.Combine(Root, "samples/LiveSearch/Program.cs")).First();
         Assert.Equal("// Run this by hand only: it is a live price search and counts against the live limits.", first);
+    }
+
+    [Fact]
+    public void TheWeekendsApiSampleSaysItIsRunByHandOnly()
+    {
+        var first = File.ReadLines(Path.Combine(Root, "samples/WeekendsApi/Program.cs")).First();
+        Assert.Equal("// Run this by hand only (dotnet run). Every request to /weekends/{city} that is not", first);
+        Assert.Contains("dotnet run", File.ReadAllText(Path.Combine(Root, "samples/WeekendsApi/README.md")));
+    }
+
+    [Fact]
+    public void TheCoreLibraryHasNoPackageDependency()
+    {
+        var project = File.ReadAllText(Path.Combine(Root, "src/OboTravel/OboTravel.csproj"));
+        Assert.DoesNotContain("PackageReference", project);
+        var extension = File.ReadAllText(Path.Combine(
+            Root, "src/OboTravel.Extensions.DependencyInjection/OboTravel.Extensions.DependencyInjection.csproj"));
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(extension, "PackageReference"));
+        Assert.Contains("""Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="[8.0.2]" """, extension);
+        Assert.DoesNotContain("PackageReference", File.ReadAllText(Path.Combine(Root, "samples/WeekendsApi/WeekendsApi.csproj")));
     }
 }

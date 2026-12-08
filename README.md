@@ -1,14 +1,14 @@
-# obo-travel-csharp
+# obo-travel-dotnet
 
-A C# client for the OBO Travel public MCP server, a read only hotel search service run by One Booking Online. It gives you one `async` method for each of the 14 public search tools, with request records and nullable result records, for .NET 8 and .NET 9, with no dependency beyond the framework.
+A .NET client, written in C#, for the OBO Travel public MCP server, a read only hotel search service run by One Booking Online. It gives you one `async` method for each of the 14 public search tools, with request records and nullable result records, for .NET 8 and .NET 9, with no dependency beyond the framework.
 
 Use it from this GitHub repository: clone it and add a project reference, or pack it into a local folder.
 
 > **Warning:** this package is not on NuGet or any other registry. Build it only from the GitHub address shown here. A package named `OboTravel` on nuget.org or any other feed is not ours.
 
 ```bash
-git clone https://github.com/obo-travel/obo-travel-csharp
-dotnet add MyApp/MyApp.csproj reference obo-travel-csharp/src/OboTravel/OboTravel.csproj
+git clone https://github.com/obo-travel/obo-travel-dotnet
+dotnet add MyApp/MyApp.csproj reference obo-travel-dotnet/src/OboTravel/OboTravel.csproj
 ```
 
 ```csharp
@@ -36,6 +36,8 @@ Lisbon d_example_lisbon
 2027-05-21 to 2027-05-23 200 USD
 ```
 
+A separate project adds `AddOboTravel()` for dependency injection (see [Dependency injection](#dependency-injection)), and `samples/WeekendsApi` is a minimal API built on it (see [The WeekendsApi sample](#the-weekendsapi-sample)). This repository was first called `obo-travel-csharp`; a clone made under that name keeps working once its remote points at the new address: `git remote set-url origin https://github.com/obo-travel/obo-travel-dotnet`.
+
 Both calls are catalogue tools: they answer from data the site already holds instead of running a live price search (a landmark lookup in `SearchDestinationsAsync` can still count as one live call). [The tool reference](https://onebookingonline.com/mcp) gives an overview; `ListToolsAsync()` returns every tool with its full input schema.
 
 ## Installing from a local folder
@@ -43,8 +45,10 @@ Both calls are catalogue tools: they answer from data the site already holds ins
 To use it as a package instead of a project reference, pack it into a folder and point your app at that folder. Same warning: the package exists only where you packed it.
 
 ```bash
-cd obo-travel-csharp
+cd obo-travel-dotnet
 dotnet pack src/OboTravel -c Release -o ../local-packages
+# only if you use AddOboTravel():
+dotnet pack src/OboTravel.Extensions.DependencyInjection -c Release -o ../local-packages
 ```
 
 Then map the package to that folder in your app's `nuget.config`, so `OboTravel` is never taken from another feed:
@@ -58,6 +62,7 @@ Then map the package to that folder in your app's `nuget.config`, so `OboTravel`
   <packageSourceMapping>
     <packageSource key="obo-local">
       <package pattern="OboTravel" />
+      <package pattern="OboTravel.*" />
     </packageSource>
     <packageSource key="nuget.org">
       <package pattern="*" />
@@ -77,7 +82,7 @@ using var client = new OboTravelClient(new OboTravelOptions
 {
     ApiKey = null,                      // optional personal key, sent as X-OBO-Key
     Timeout = TimeSpan.FromSeconds(30), // the default; bounds the whole call
-    SourceContext = "github-csharp",    // sent by GetBookingLinkAsync; null sends none
+    SourceContext = "github-dotnet",    // sent by GetBookingLinkAsync; null sends none
     // BaseUrl, UserAgent and MaxResponseBytes (default 8 MB) too
 });
 ```
@@ -97,6 +102,40 @@ using var client = new OboTravelClient(new OboTravelOptions
 ### Your own HTTP handler
 
 `new OboTravelClient(options, handler)` sends through your `HttpMessageHandler`, for a proxy, logging or tests. The handler's own redirect, cookie and proxy settings then apply, so the client refuses an `HttpClientHandler` or `SocketsHttpHandler` (also inside a chain of `DelegatingHandler`) whose `AllowAutoRedirect` is true: set it to false. Any 3xx that reaches the client is still an error. The client does not dispose a handler you pass. Without one, the client uses its own `SocketsHttpHandler` with redirects and cookies off.
+
+## Dependency injection
+
+`src/OboTravel.Extensions.DependencyInjection` is a separate project, so the client itself keeps no package dependency. Its only package dependency is `Microsoft.Extensions.DependencyInjection.Abstractions` 8.0.2 (pinned exactly; it works on .NET 8 and .NET 9).
+
+> **Warning:** this package is not on NuGet or any other registry either. Build it only from the GitHub address shown here. A package named `OboTravel.Extensions.DependencyInjection` on nuget.org or any other feed is not ours.
+
+```bash
+dotnet add MyApp/MyApp.csproj reference obo-travel-dotnet/src/OboTravel.Extensions.DependencyInjection/OboTravel.Extensions.DependencyInjection.csproj
+```
+
+```csharp
+using OneBookingOnline.OboTravel;
+
+builder.Services.AddOboTravel();                                   // the defaults
+builder.Services.AddOboTravel(new OboTravelOptions { Timeout = TimeSpan.FromSeconds(10) });
+builder.Services.AddOboTravel(provider => new OboTravelOptions     // from configuration
+{
+    ApiKey = provider.GetRequiredService<IConfiguration>()["OboTravel:ApiKey"],
+});
+```
+
+Then take `OboTravelClient` in a constructor or an endpoint parameter.
+
+- It registers ONE `OboTravelClient` as a singleton and returns the `IServiceCollection`. When a client is already registered, a further call changes nothing.
+- The client is built the first time it is asked for, with its own `SocketsHttpHandler` exactly as `new OboTravelClient(options)` builds it: redirects and cookies off. No `IHttpClientFactory` is used, so no other handler or redirect setting applies.
+- The options are checked at that moment, with the same fixed texts as the constructor: a key over plain http to a remote host throws `ArgumentException`, and the message never repeats the key. The function form is called once.
+- The container disposes the client when the container is disposed.
+
+## The WeekendsApi sample
+
+`samples/WeekendsApi` is an ASP.NET Core minimal API (.NET 8, no package beyond the framework). `GET /weekends/{city}` calls `SearchDestinationsAsync`, then `FindCheapestWeekendsAsync` (catalogue tools only, no live price search), keeps each city's answer in `IMemoryCache` for 12 hours and returns a small JSON list: check-in, check-out, the total as text and `search_url` exactly as received. Client errors become 502 with the error code, or 429 with `Retry-After` when the error is retryable and the server sent a hint. Nothing runs at start-up. The base URL and the optional key come from configuration (`OboTravel:BaseUrl`, `OboTravel:ApiKey`) and are never logged.
+
+Run it by hand only (`dotnet run` in `samples/WeekendsApi`). Every request for a city that is not cached makes two catalogue calls to our server; if you make it public, put it behind your own rate limit. Its [README](samples/WeekendsApi/README.md) has the details. The tests start its request pipeline in their own process against the mock server.
 
 ## Errors and limits
 
@@ -151,7 +190,7 @@ The key is optional. It is taken only from `OboTravelOptions.ApiKey`, which can 
 ## What this does not do
 
 - This client has no booking, payment or account function. Booking happens on the website, [One Booking Online](https://onebookingonline.com), through the links in each result.
-- No automatic retries, no waiting, no loops over dates or pages, no caching.
+- No automatic retries, no waiting, no loops over dates or pages, no caching in the client (only the WeekendsApi sample keeps answers in memory).
 - It does not read keys or settings from files or the environment.
 
 ## Development
@@ -164,6 +203,8 @@ docker run --rm -v "$PWD":/w -w /w mcr.microsoft.com/dotnet/sdk:9.0 \
 ```
 
 The projects target `net8.0` and `net9.0`. A .NET 8 SDK cannot build `net9.0`, so under it every project targets `net8.0` only (see `Directory.Build.targets`) and restores against `packages.net8.lock.json`; the .NET 9 SDK uses `packages.lock.json`. Package versions are pinned exactly; after changing one, run `dotnet restore` under both SDKs to refresh both lock files. CI runs the tests in the `mcr.microsoft.com/dotnet/sdk:8.0` and `mcr.microsoft.com/dotnet/sdk:9.0` images.
+
+`samples/WeekendsApi` targets `net8.0` only and runs on .NET 8 or newer.
 
 The tests start a mock MCP server on 127.0.0.1 that answers from invented fixtures in `tests/OboTravel.Tests/fixtures`; they never reach the real server. `samples/LiveSearch` makes one real live price search: it is compiled by the build, and run by hand only.
 

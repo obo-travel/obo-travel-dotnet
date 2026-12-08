@@ -12,11 +12,15 @@
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="[17.12.0]" />
     <PackageReference Include="xunit" Version="[2.9.2]" />
     <PackageReference Include="xunit.runner.visualstudio" Version="[2.8.2]" />
+    <!-- The container, for the AddOboTravel tests only. -->
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="[8.0.1]" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="../../src/OboTravel/OboTravel.csproj" />
+    <ProjectReference Include="../../src/OboTravel.Extensions.DependencyInjection/OboTravel.Extensions.DependencyInjection.csproj" />
     <ProjectReference Include="../../samples/Quickstart/Quickstart.csproj" />
+    <ProjectReference Include="../../samples/WeekendsApi/WeekendsApi.csproj" />
   </ItemGroup>
 
   <ItemGroup>

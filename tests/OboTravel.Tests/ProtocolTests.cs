@@ -39,7 +39,7 @@ public sealed class ProtocolTests : IDisposable
         Assert.False(string.IsNullOrEmpty(info.Instructions));
         var parameters = _mock.OnlyRequest().Body!["params"]!;
         Assert.Equal("2025-06-18", parameters["protocolVersion"]!.GetValue<string>());
-        Assert.Equal("obo-travel-csharp", parameters["clientInfo"]!["name"]!.GetValue<string>());
+        Assert.Equal("obo-travel-dotnet", parameters["clientInfo"]!["name"]!.GetValue<string>());
         Assert.Equal("0.1.0", parameters["clientInfo"]!["version"]!.GetValue<string>());
 
         _mock.Reset();
@@ -160,7 +160,7 @@ public sealed class ProtocolTests : IDisposable
         var request = _mock.OnlyRequest();
         Assert.StartsWith("application/json", request.Header("Content-Type"));
         Assert.Equal("application/json", request.Header("Accept"));
-        Assert.Equal("obo-travel-csharp/0.1.0", request.Header("User-Agent"));
+        Assert.Equal("obo-travel-dotnet/0.1.0", request.Header("User-Agent"));
         Assert.Null(request.Header("X-OBO-Key"));
         Assert.Null(request.Header("Cookie"));
 
@@ -205,13 +205,13 @@ public sealed class ProtocolTests : IDisposable
         var defaults = new OboTravelOptions();
         Assert.Equal("https://onebookingonline.com/mcp", defaults.BaseUrl);
         Assert.Equal(TimeSpan.FromSeconds(30), defaults.Timeout);
-        Assert.Equal("obo-travel-csharp/0.1.0", defaults.UserAgent);
-        Assert.Equal("github-csharp", defaults.SourceContext);
+        Assert.Equal("obo-travel-dotnet/0.1.0", defaults.UserAgent);
+        Assert.Equal("github-dotnet", defaults.SourceContext);
         Assert.Equal(8L * 1024 * 1024, defaults.MaxResponseBytes);
         Assert.False(defaults.HasApiKey);
         Assert.False(new OboTravelOptions { ApiKey = "" }.HasApiKey);
         using var client = new OboTravelClient();
-        Assert.Equal("github-csharp", client.SourceContext);
+        Assert.Equal("github-dotnet", client.SourceContext);
         Assert.False(client.HasApiKey);
     }
 

@@ -15,7 +15,7 @@
     <Description>A client for the OBO Travel public MCP server: read only hotel search. Not published on NuGet; build it from the GitHub repository.</Description>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageReadmeFile>README.md</PackageReadmeFile>
-    <RepositoryUrl>https://github.com/obo-travel/obo-travel-csharp</RepositoryUrl>
+    <RepositoryUrl>https://github.com/obo-travel/obo-travel-dotnet</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PackageTags>mcp;hotels;travel</PackageTags>
   </PropertyGroup>
