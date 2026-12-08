@@ -25,15 +25,16 @@ curl http://localhost:5000/weekends/Lisbon
 - The totals are indicative, from tracked prices: confirm them with a live search. `search_url` is passed on exactly as received.
 - Nothing runs at start-up: no warm-up, no background work, no timer. The client is built on the first request.
 - A city shorter than 2 or longer than 80 characters gets 400 with `{"code":"INVALID_CITY"}`, without a call.
-- An error of the client gets 502 with `{"code": ..., "retryable": ...}`; when it is retryable and the server sent a hint, 429 with a `Retry-After` header instead. The server's message is never passed on.
+- An error of the client gets 502 with `{"code": ..., "retryable": ...}`. The server's message is never passed on.
+- When the error is retryable and the server sent a wait hint, the answer is 503 with a `Retry-After` header instead, and the sample remembers that time (one value for the whole app, not per city). Until it has passed, every request that is not in the cache gets 503 with the remaining seconds in `Retry-After`, without a call to our server. Cached cities are still served. Nothing sleeps, waits or retries.
 
 ## Configuration
 
-Set these in `appsettings.json`, as environment variables (`OboTravel__ApiKey`) or on the command line. Neither is logged.
+Set these in `appsettings.json` or as environment variables (`OboTravel__ApiKey`); in development, keep the key in user secrets (`dotnet user-secrets init`, then `dotnet user-secrets set OboTravel:ApiKey <your key>`, with `ASPNETCORE_ENVIRONMENT=Development`). Do not pass the key on the command line of the app: it is visible to every user of the machine in the process list. Neither value is logged.
 
 | Key | Meaning |
 | --- | --- |
 | `OboTravel:BaseUrl` | Another MCP endpoint. Optional. |
 | `OboTravel:ApiKey` | Your personal key, sent as `X-OBO-Key`. Optional. Keep it out of files you commit. |
 
-A key with a plain http base URL to a host other than localhost, 127.0.0.1 or ::1 is refused when the client is built, so the first request then fails.
+A key with a plain http base URL to a host other than localhost, 127.0.0.1 or ::1 is refused when the client is built, so every request then fails.

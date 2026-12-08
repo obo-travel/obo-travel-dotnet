@@ -33,9 +33,10 @@ public static class WeekendsEndpoint
     /// <param name="city">The city as the caller wrote it.</param>
     /// <param name="client">The client.</param>
     /// <param name="cache">The memory cache.</param>
+    /// <param name="serverWait">The one remembered "wait until" of the whole app.</param>
     /// <param name="cancellationToken">Cancelled when the caller goes away.</param>
     public static async Task<IResult> HandleAsync(
-        string city, OboTravelClient client, IMemoryCache cache, CancellationToken cancellationToken)
+        string city, OboTravelClient client, IMemoryCache cache, ServerWait serverWait, CancellationToken cancellationToken)
     {
         var query = city.Trim();
         if (query.Length is < 2 or > 80)
@@ -47,6 +48,12 @@ public static class WeekendsEndpoint
         if (cache.TryGetValue(key, out IReadOnlyList<WeekendItem>? cached) && cached is not null)
         {
             return Results.Json(cached);
+        }
+
+        // The server asked us to wait: answer without calling it until that time has passed.
+        if (serverWait.Remaining() is { } remaining)
+        {
+            return WaitResult(new { code = serverWait.Code, retryable = true }, remaining);
         }
 
         try
@@ -69,32 +76,98 @@ public static class WeekendsEndpoint
         }
         catch (OboTravelException e)
         {
-            return ErrorResult(e);
+            return ErrorResult(e, serverWait);
         }
     }
 
     /// <summary>
-    /// 429 with Retry-After when the error is retryable and the server sent a hint, else 502.
+    /// 503 with Retry-After when the error is retryable and the server sent a hint: the hint
+    /// is remembered, and until it has passed every request that is not cached gets the same
+    /// answer without a call. Any other error gets 502. Nothing sleeps, waits or retries.
     /// The body carries only the code: never the key, never the server's message.
     /// </summary>
     /// <param name="error">The error.</param>
-    public static IResult ErrorResult(OboTravelException error)
+    /// <param name="serverWait">The one remembered "wait until" of the whole app.</param>
+    public static IResult ErrorResult(OboTravelException error, ServerWait serverWait)
     {
         var body = new { code = error.Code, retryable = error.IsRetryable };
         if (error.IsRetryable && error.RetryAfter is { } wait)
         {
-            return new RetryAfterResult(Results.Json(body, statusCode: StatusCodes.Status429TooManyRequests), wait);
+            serverWait.WaitFor(wait, error.Code);
+            return WaitResult(body, serverWait.Remaining() ?? wait);
         }
 
         return Results.Json(body, statusCode: StatusCodes.Status502BadGateway);
     }
 
+    private static IResult WaitResult(object body, TimeSpan wait) =>
+        new RetryAfterResult(Results.Json(body, statusCode: StatusCodes.Status503ServiceUnavailable), wait);
+
     private sealed class RetryAfterResult(IResult inner, TimeSpan wait) : IResult
     {
         public Task ExecuteAsync(HttpContext httpContext)
         {
-            httpContext.Response.Headers.RetryAfter = ((long)Math.Ceiling(wait.TotalSeconds)).ToString(CultureInfo.InvariantCulture);
+            var seconds = Math.Max(1, (long)Math.Ceiling(wait.TotalSeconds));
+            httpContext.Response.Headers.RetryAfter = seconds.ToString(CultureInfo.InvariantCulture);
             return inner.ExecuteAsync(httpContext);
+        }
+    }
+}
+
+/// <summary>
+/// One "wait until" time for the whole app, set when the server answers with a retryable
+/// error and a wait hint. Thread safe; no timer: it is only read when a request comes in.
+/// </summary>
+/// <param name="clock">The clock; <see cref="TimeProvider.System"/> outside the tests.</param>
+public sealed class ServerWait(TimeProvider clock)
+{
+    /// <summary>The longest wait remembered, whatever the hint says.</summary>
+    public static readonly TimeSpan MaxWait = TimeSpan.FromHours(1);
+
+    private readonly object _lock = new();
+    private DateTimeOffset _until = DateTimeOffset.MinValue;
+    private string _code = "RATE_LIMITED";
+
+    /// <summary>The code of the error that set the wait.</summary>
+    public string Code
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _code;
+            }
+        }
+    }
+
+    /// <summary>The time left to wait, or null when there is none.</summary>
+    public TimeSpan? Remaining()
+    {
+        var now = clock.GetUtcNow();
+        lock (_lock)
+        {
+            return _until > now ? _until - now : null;
+        }
+    }
+
+    /// <summary>Remembers "wait until now plus the hint"; a later time already remembered is kept.</summary>
+    /// <param name="wait">The server's hint.</param>
+    /// <param name="code">The error code to answer with meanwhile.</param>
+    public void WaitFor(TimeSpan wait, string code)
+    {
+        if (wait <= TimeSpan.Zero)
+        {
+            return;
+        }
+
+        var until = clock.GetUtcNow() + (wait < MaxWait ? wait : MaxWait);
+        lock (_lock)
+        {
+            if (until > _until)
+            {
+                _until = until;
+                _code = code;
+            }
         }
     }
 }

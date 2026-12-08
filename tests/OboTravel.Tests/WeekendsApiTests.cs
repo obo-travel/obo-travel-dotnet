@@ -13,6 +13,7 @@ public sealed class WeekendsApiTests : IAsyncLifetime
 {
     private readonly MockMcpServer _mock = new();
     private readonly HttpClient _http = new();
+    private readonly TestClock _clock = new();
     private WebApplication _app = null!;
 
     public async Task InitializeAsync()
@@ -22,7 +23,7 @@ public sealed class WeekendsApiTests : IAsyncLifetime
             "--urls=http://127.0.0.1:0",
             "--OboTravel:BaseUrl=" + _mock.Url,
             "--Logging:LogLevel:Default=Warning",
-        ]);
+        ], _clock);
         await _app.StartAsync();
         _http.BaseAddress = new Uri(_app.Urls.First());
     }
@@ -94,13 +95,58 @@ public sealed class WeekendsApiTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task ARetryableErrorWithAHintMapsTo429WithRetryAfter()
+    public async Task ARetryableErrorWithAHintMapsTo503WithRetryAfter()
     {
         _mock.CurrentMode = MockMcpServer.Mode.RateLimited;
         var response = await _http.GetAsync("/weekends/Lisbon");
-        Assert.Equal(HttpStatusCode.TooManyRequests, response.StatusCode);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
         Assert.Equal(TimeSpan.FromSeconds(30), response.Headers.RetryAfter!.Delta);
-        Assert.Equal("RATE_LIMITED", JsonNode.Parse(await response.Content.ReadAsStringAsync())!["code"]!.GetValue<string>());
+        var body = JsonNode.Parse(await response.Content.ReadAsStringAsync())!.AsObject();
+        Assert.Equal("RATE_LIMITED", body["code"]!.GetValue<string>());
+        Assert.True(body["retryable"]!.GetValue<bool>());
+        Assert.Single(_mock.Requests);
+    }
+
+    [Fact]
+    public async Task WhileTheServerAsksToWaitNoCallIsMadeButCachedCitiesAreServed()
+    {
+        // Lisbon is cached first.
+        Assert.Equal(HttpStatusCode.OK, (await _http.GetAsync("/weekends/Lisbon")).StatusCode);
+        Assert.Equal(2, _mock.Requests.Count);
+
+        // The server asks to wait 30 seconds.
+        _mock.CurrentMode = MockMcpServer.Mode.RateLimited;
+        var first = await _http.GetAsync("/weekends/Porto");
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, first.StatusCode);
+        Assert.Equal(TimeSpan.FromSeconds(30), first.Headers.RetryAfter!.Delta);
+        Assert.Equal(3, _mock.Requests.Count);
+
+        // Even with the server well again, another city makes no call until the time has passed.
+        _mock.CurrentMode = MockMcpServer.Mode.Ok;
+        _clock.Advance(TimeSpan.FromSeconds(10.5));
+        var other = await _http.GetAsync("/weekends/Madrid");
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, other.StatusCode);
+        Assert.Equal(TimeSpan.FromSeconds(20), other.Headers.RetryAfter!.Delta);
+        var body = JsonNode.Parse(await other.Content.ReadAsStringAsync())!.AsObject();
+        Assert.Equal("RATE_LIMITED", body["code"]!.GetValue<string>());
+        Assert.True(body["retryable"]!.GetValue<bool>());
+        Assert.Equal(3, _mock.Requests.Count);
+
+        // A cached city is still served during the wait.
+        Assert.Equal(HttpStatusCode.OK, (await _http.GetAsync("/weekends/lisbon")).StatusCode);
+        Assert.Equal(3, _mock.Requests.Count);
+
+        // The last part of a second still answers with Retry-After 1.
+        _clock.Advance(TimeSpan.FromSeconds(19.3));
+        var late = await _http.GetAsync("/weekends/Madrid");
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, late.StatusCode);
+        Assert.Equal(TimeSpan.FromSeconds(1), late.Headers.RetryAfter!.Delta);
+        Assert.Equal(3, _mock.Requests.Count);
+
+        // Once the time has passed, a call is made again.
+        _clock.Advance(TimeSpan.FromSeconds(1));
+        Assert.Equal(HttpStatusCode.OK, (await _http.GetAsync("/weekends/Madrid")).StatusCode);
+        Assert.Equal(5, _mock.Requests.Count);
     }
 
     [Fact]
@@ -109,5 +155,28 @@ public sealed class WeekendsApiTests : IAsyncLifetime
         var response = await _http.GetAsync("/weekends/x");
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Empty(_mock.Requests);
+    }
+}
+
+/// <summary>A clock that moves only when a test moves it.</summary>
+internal sealed class TestClock : TimeProvider
+{
+    private readonly object _lock = new();
+    private DateTimeOffset _now = new(2027, 1, 1, 0, 0, 0, TimeSpan.Zero);
+
+    public override DateTimeOffset GetUtcNow()
+    {
+        lock (_lock)
+        {
+            return _now;
+        }
+    }
+
+    public void Advance(TimeSpan by)
+    {
+        lock (_lock)
+        {
+            _now += by;
+        }
     }
 }

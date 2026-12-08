@@ -25,8 +25,12 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- The only package dependency, pinned exactly. IServiceCollection appears in the public API. -->
-    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="[8.0.2]" />
+    <!--
+      The only package dependency, as a minimum: 8.0.2 or newer, so an app that takes its
+      Microsoft.Extensions packages at 9.x gets no NU1608 warning. Our own builds are locked
+      to 8.0.2 by the committed lock files. IServiceCollection appears in the public API.
+    -->
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="8.0.2" />
   </ItemGroup>
 
   <ItemGroup>

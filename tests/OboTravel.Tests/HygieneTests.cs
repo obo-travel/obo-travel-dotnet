@@ -152,7 +152,7 @@ public sealed class HygieneTests
         var extension = File.ReadAllText(Path.Combine(
             Root, "src/OboTravel.Extensions.DependencyInjection/OboTravel.Extensions.DependencyInjection.csproj"));
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(extension, "PackageReference"));
-        Assert.Contains("""Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="[8.0.2]" """, extension);
+        Assert.Contains("""Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="8.0.2" """, extension);
         Assert.DoesNotContain("PackageReference", File.ReadAllText(Path.Combine(Root, "samples/WeekendsApi/WeekendsApi.csproj")));
     }
 }

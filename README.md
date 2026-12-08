@@ -105,7 +105,7 @@ using var client = new OboTravelClient(new OboTravelOptions
 
 ## Dependency injection
 
-`src/OboTravel.Extensions.DependencyInjection` is a separate project, so the client itself keeps no package dependency. Its only package dependency is `Microsoft.Extensions.DependencyInjection.Abstractions` 8.0.2 (pinned exactly; it works on .NET 8 and .NET 9).
+`src/OboTravel.Extensions.DependencyInjection` is a separate project, so the client itself keeps no package dependency. Its only package dependency is `Microsoft.Extensions.DependencyInjection.Abstractions` 8.0.2 or newer; our own builds are locked to 8.0.2. It works on .NET 8 and .NET 9, also next to Microsoft.Extensions packages at 9.x.
 
 > **Warning:** this package is not on NuGet or any other registry either. Build it only from the GitHub address shown here. A package named `OboTravel.Extensions.DependencyInjection` on nuget.org or any other feed is not ours.
 

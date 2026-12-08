@@ -121,7 +121,7 @@
       "obotravel.extensions.dependencyinjection": {
         "type": "Project",
         "dependencies": {
-          "Microsoft.Extensions.DependencyInjection.Abstractions": "[8.0.2, 8.0.2]",
+          "Microsoft.Extensions.DependencyInjection.Abstractions": "[8.0.2, )",
           "OboTravel": "[0.1.0, )"
         }
       },
