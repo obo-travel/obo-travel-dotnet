@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "dependencies": {
+    "net8.0": {
+      "obotravel": {
+        "type": "Project"
+      }
+    },
+    "net9.0": {
+      "obotravel": {
+        "type": "Project"
+      }
+    }
+  }
+}

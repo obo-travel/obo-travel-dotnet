@@ -1,0 +1,208 @@
+using static OneBookingOnline.OboTravel.Tests.TestSupport;
+
+namespace OneBookingOnline.OboTravel.Tests;
+
+public sealed class SecurityTests : IDisposable
+{
+    private readonly MockMcpServer _mock = new();
+
+    public void Dispose() => _mock.Dispose();
+
+    private static void AssertNoKey(string where, string? text) =>
+        Assert.False((text ?? "").Contains(Key, StringComparison.Ordinal), $"{where} shows the key: {text}");
+
+    private static void AssertNoKeyIn(Exception e)
+    {
+        AssertNoKey("message", e.Message);
+        AssertNoKey("ToString", e.ToString());
+        Assert.Null(e.InnerException);
+        Assert.Empty(e.Data);
+        if (e is OboTravelException o)
+        {
+            AssertNoKey("suggested action", o.SuggestedAction);
+            AssertNoKey("details", o.Details.GetRawText());
+        }
+    }
+
+    [Fact]
+    public async Task TheKeyIsSentInTheHeader()
+    {
+        using var client = NewClient(_mock.Url, apiKey: Key);
+        await client.GetHotelDetailsAsync(new() { HotelId = "h_example_001" });
+        Assert.Equal(Key, _mock.OnlyRequest().Header("X-OBO-Key"));
+        Assert.True(client.HasApiKey);
+    }
+
+    [Theory]
+    [InlineData("http://example.com/mcp")]
+    [InlineData("http://10.0.0.1/mcp")]
+    [InlineData("http://localhost.example.com/mcp")]
+    [InlineData("http://127.0.0.2/mcp")]
+    public void TheKeyIsRefusedOverRemotePlainHttp(string url)
+    {
+        var e = Assert.Throws<ArgumentException>(() => NewClient(url, apiKey: Key));
+        AssertNoKey("message", e.ToString());
+        Assert.Contains("needs an https base URL", e.Message);
+        using var handler = new HttpClientHandler { AllowAutoRedirect = false };
+        Assert.Throws<ArgumentException>(() => new OboTravelClient(new OboTravelOptions { BaseUrl = url, ApiKey = Key }, handler));
+    }
+
+    [Theory]
+    [InlineData("http://localhost:8080/mcp")]
+    [InlineData("http://127.0.0.1/mcp")]
+    [InlineData("http://[::1]:9000/mcp")]
+    [InlineData("https://example.com/mcp")]
+    public void TheKeyIsAllowedOverHttpsAndLoopback(string url)
+    {
+        using var client = NewClient(url, apiKey: Key);
+        Assert.True(client.HasApiKey);
+    }
+
+    [Fact]
+    public void PlainHttpWithoutAKeyIsAllowedAnywhere()
+    {
+        using var client = NewClient("http://example.com/mcp");
+        Assert.False(client.HasApiKey);
+    }
+
+    [Theory]
+    [InlineData("fake-key-for-tests-only\n")]
+    [InlineData("fake-key-for-tests-only\r\n")]
+    [InlineData("fake-key\u0000-for-tests-only")]
+    [InlineData("fake-key-for-tests-\u00e9only")]
+    public void AKeyWithAControlCharacterIsRefusedWithAFixedText(string key)
+    {
+        var e = Assert.Throws<ArgumentException>(() => NewClient("https://example.com/mcp", apiKey: key));
+        Assert.Equal(
+            "the API key may hold only visible ASCII characters (is there a line break at its end?) (Parameter 'ApiKey')",
+            e.Message);
+        AssertNoKey("ToString", e.ToString());
+    }
+
+    [Fact]
+    public void ToStringNeverShowsTheKey()
+    {
+        var options = new OboTravelOptions { BaseUrl = _mock.Url, ApiKey = Key };
+        using var client = new OboTravelClient(options);
+        AssertNoKey("options", options.ToString());
+        AssertNoKey("client", client.ToString());
+        AssertNoKey("interpolated", $"{options} {client}");
+        Assert.Contains("ApiKey = set", client.ToString());
+        Assert.Contains("ApiKey = set", options.ToString());
+        Assert.Contains("ApiKey = none", new OboTravelOptions().ToString());
+        Assert.False(typeof(OboTravelOptions).GetProperty(nameof(OboTravelOptions.ApiKey))!.GetMethod!.IsPublic);
+    }
+
+    [Fact]
+    public async Task NoExceptionShowsTheKey()
+    {
+        using var client = NewClient(_mock.Url, apiKey: Key);
+        foreach (var mode in Enum.GetValues<MockMcpServer.Mode>().Where(m => m != MockMcpServer.Mode.Ok))
+        {
+            _mock.Reset();
+            _mock.CurrentMode = mode;
+            foreach (var call in new Func<Task>[] { () => client.GetHotelDetailsAsync(new() { HotelId = "h1" }), () => client.PingAsync() })
+            {
+                try
+                {
+                    await call();
+                }
+                catch (OboTravelException e)
+                {
+                    AssertNoKeyIn(e);
+                }
+            }
+        }
+    }
+
+    /// <summary>A handler that fails with the key in its message and in an inner exception.</summary>
+    private sealed class LeakyHandler : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var key = request.Headers.GetValues("X-OBO-Key").Single();
+            throw new HttpRequestException($"connect failed while sending X-OBO-Key {key}", new IOException(key));
+        }
+    }
+
+    [Fact]
+    public async Task AHandlerThatThrowsWithTheKeyIsReplacedByAFixedText()
+    {
+        using var handler = new LeakyHandler();
+        using var client = new OboTravelClient(new OboTravelOptions { BaseUrl = "https://example.invalid/mcp", ApiKey = Key }, handler);
+        var e = await Fails<TransportException>(() => client.GetHotelDetailsAsync(new() { HotelId = "h1" }));
+        Assert.Equal(ErrorCodes.NetworkError, e.Code);
+        Assert.Equal("NETWORK_ERROR: could not reach the server (HttpRequestException)", e.Message);
+        Assert.True(e.IsRetryable);
+        AssertNoKeyIn(e);
+        AssertNoKeyIn(await Fails<TransportException>(() => client.ListToolsAsync()));
+    }
+
+    [Fact]
+    public async Task AServerThatEchoesTheKeyDoesNotLeakIt()
+    {
+        var body = $$$"""{"jsonrpc":"2.0","id":1,"result":{"structuredContent":{"error":{"code":"INVALID_INPUT","message":"bad key {{{Key}}}","suggested_action":"drop {{{Key}}}"}},"isError":true}}""";
+        using (var server = new CannedServer(200, body))
+        using (var client = NewClient(server.Url, apiKey: Key))
+        {
+            var e = await Fails<ToolException>(() => client.GetHotelDetailsAsync(new() { HotelId = "h1" }));
+            AssertNoKeyIn(e);
+            Assert.Equal("tool error INVALID_INPUT: bad key [hidden]", e.Message);
+            Assert.Equal("drop [hidden]", e.SuggestedAction);
+        }
+
+        var rpc = $$$"""{"jsonrpc":"2.0","id":1,"error":{"code":-32602,"message":"bad key {{{Key}}}"}}""";
+        using (var server = new CannedServer(200, rpc))
+        using (var client = NewClient(server.Url, apiKey: Key))
+        {
+            var e = await Fails<TransportException>(() => client.PingAsync());
+            AssertNoKeyIn(e);
+            Assert.Equal("RPC_ERROR: bad key [hidden]", e.Message);
+        }
+    }
+
+    [Fact]
+    public void AHandlerThatFollowsRedirectsIsRefused()
+    {
+        var options = new OboTravelOptions { BaseUrl = _mock.Url };
+        using var clientHandler = new HttpClientHandler();
+        Assert.Throws<ArgumentException>(() => new OboTravelClient(options, clientHandler));
+        using var socketsHandler = new SocketsHttpHandler();
+        Assert.Throws<ArgumentException>(() => new OboTravelClient(options, socketsHandler));
+        using var wrapped = new PassThrough { InnerHandler = new HttpClientHandler() };
+        var e = Assert.Throws<ArgumentException>(() => new OboTravelClient(options, wrapped));
+        Assert.StartsWith("the handler follows redirects", e.Message);
+    }
+
+    [Fact]
+    public async Task AHandlerWithoutRedirectsWorksAndA3xxIsStillAnError()
+    {
+        using var handler = new PassThrough { InnerHandler = new SocketsHttpHandler { AllowAutoRedirect = false } };
+        using (var client = new OboTravelClient(new OboTravelOptions { BaseUrl = _mock.Url, ApiKey = Key }, handler))
+        {
+            Assert.Equal("Harbour View Hotel", (await client.GetHotelDetailsAsync(new() { HotelId = "h1" })).Hotel!.Name);
+            Assert.Equal(1, handler.Calls);
+
+            _mock.Reset();
+            _mock.CurrentMode = MockMcpServer.Mode.Redirect;
+            Assert.Equal(ErrorCodes.Redirect, (await Fails<TransportException>(() => client.PingAsync())).Code);
+            Assert.Equal("/mcp", _mock.OnlyRequest().Path);
+        }
+
+        // Disposing the client leaves a passed handler usable.
+        using var again = new OboTravelClient(new OboTravelOptions { BaseUrl = _mock.Url }, handler);
+        _mock.Reset();
+        await again.PingAsync();
+    }
+
+    private sealed class PassThrough : DelegatingHandler
+    {
+        public int Calls { get; private set; }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Calls++;
+            return base.SendAsync(request, cancellationToken);
+        }
+    }
+}

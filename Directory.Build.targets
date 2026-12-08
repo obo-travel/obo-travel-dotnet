@@ -1,0 +1,13 @@
+<Project>
+  <!--
+    The projects target net8.0 and net9.0. A .NET 8 SDK cannot build net9.0 at all
+    (NETSDK1045, even for restore), so under it every project targets net8.0 only and
+    restores against its own lock file, packages.net8.lock.json. The .NET 9 SDK (and
+    newer) builds both and uses packages.lock.json. Both lock files are committed and
+    CI restores with locked mode under each SDK.
+  -->
+  <PropertyGroup Condition="$([MSBuild]::VersionLessThan('$(NETCoreSdkVersion)', '9.0'))">
+    <TargetFrameworks>net8.0</TargetFrameworks>
+    <NuGetLockFilePath>packages.net8.lock.json</NuGetLockFilePath>
+  </PropertyGroup>
+</Project>

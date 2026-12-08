@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFrameworks>net8.0;net9.0</TargetFrameworks>
+    <RootNamespace>OneBookingOnline.OboTravel.Tests</RootNamespace>
+    <IsTestProject>true</IsTestProject>
+    <!-- The 9.0 SDK image has only the .NET 9 runtime: the net8.0 build of the tests then runs on it. -->
+    <RollForward>Major</RollForward>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="[17.12.0]" />
+    <PackageReference Include="xunit" Version="[2.9.2]" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="[2.8.2]" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/OboTravel/OboTravel.csproj" />
+    <ProjectReference Include="../../samples/Quickstart/Quickstart.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="fixtures/*.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>
