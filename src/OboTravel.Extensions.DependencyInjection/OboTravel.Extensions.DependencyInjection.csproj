@@ -11,7 +11,7 @@
     <Version>0.1.0</Version>
     <Authors>One Booking Online</Authors>
     <Company>One Booking Online</Company>
-    <Copyright>Copyright (c) 2026 One Booking Online</Copyright>
+    <Copyright>Copyright (c) 2026 OneBookingOnline.com</Copyright>
     <Description>AddOboTravel() for Microsoft.Extensions.DependencyInjection: registers one OboTravelClient as a singleton. Not published on NuGet; build it from the GitHub repository.</Description>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageReadmeFile>README.md</PackageReadmeFile>

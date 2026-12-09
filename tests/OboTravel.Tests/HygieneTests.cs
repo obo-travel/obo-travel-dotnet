@@ -62,7 +62,7 @@ public sealed class HygieneTests
 
         var license = File.ReadAllText(Path.Combine(Root, "LICENSE"));
         Assert.StartsWith("MIT License", license);
-        Assert.Contains("Copyright (c) 2026 One Booking Online", license);
+        Assert.Contains("Copyright (c) 2026 OneBookingOnline.com", license);
     }
 
     [Fact]
